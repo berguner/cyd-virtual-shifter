@@ -32,6 +32,10 @@ bool takeSimParams(SimParams& out);
 
 SimParams simParams();
 
+// Ends an ERG workout held through an app dropout once its window runs out.
+// Call from the loop.
+void service();
+
 // What the app has been writing to the FTMS control point, for the debug
 // screen. Cleared when an app connects.
 struct Debug {

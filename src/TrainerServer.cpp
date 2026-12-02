@@ -51,6 +51,18 @@ constexpr uint32_t kErgResumeMinMs = 3000;
 uint8_t s_lastSimParams[6] = {0};
 bool s_haveLastSimParams = false;
 
+// MyWhoosh's link to the bridge drops now and then mid-workout (supervision
+// and LL response timeouts) and is back within a second or two - but it opens
+// the new connection with a start-up sim-params write and only re-sends the
+// target 4-10 s later. Ending ERG on the drop put the rider in sim for those
+// seconds and cycled the trainer through sim mode and back. So a workout
+// survives a drop: ERG holds at the kept target, the start-up sim-params
+// writes are ignored, and the next target confirms it. If none comes, it ends.
+// Taken with s_ergLock: the loop expires the hold, the NimBLE task clears it.
+bool s_ergHold = false;
+uint32_t s_ergHoldSinceMs = 0;
+portMUX_TYPE s_ergLock = portMUX_INITIALIZER_UNLOCKED;
+
 // Simulation parameters are written from the NimBLE task and read from the
 // loop, so the flag and the values have to be taken together or a write that
 // lands in between has its flag eaten while the stale values get sent.
@@ -111,6 +123,7 @@ void leaveErgMode() {
   g_ride.ergMode = false;
   g_ride.targetPower = 0;
   s_ergPaused = false;
+  s_ergHold = false;
 }
 
 void queueResponse(uint8_t opcode, uint8_t result) {
@@ -159,12 +172,20 @@ class StatusCallbacks : public NimBLECharacteristicCallbacks {
 
 class ServerCallbacks : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer* server, NimBLEConnInfo& info) override {
-    (void)info;
-    (void)server;
-    Serial.println("[app] connected");
+    Serial.printf("[app] connected, interval %.1f ms latency %u timeout %u ms\n",
+                  info.getConnInterval() * 1.25f, (unsigned)info.getConnLatency(),
+                  (unsigned)info.getConnTimeout() * 10);
+    // The drops seen were link timeouts, and the bridge's radio is shared with
+    // three other links. Ask for more slack than the app's default; within
+    // Apple's rules, so iOS and macOS accept it too. The app may refuse.
+    server->updateConnParams(info.getConnHandle(), kAppConnIntervalMin, kAppConnIntervalMax, 0,
+                             kAppSupervisionTimeout);
     g_ride.appConnected = true;
     s_haveLastSimParams = false;
     s_ergPaused = false;
+    portENTER_CRITICAL(&s_ergLock);
+    if (s_ergHold) s_ergHoldSinceMs = millis();  // the app gets the full window to re-send
+    portEXIT_CRITICAL(&s_ergLock);
     portENTER_CRITICAL(&s_dbgLock);
     s_dbg = AppLink::Debug();
     portEXIT_CRITICAL(&s_dbgLock);
@@ -179,9 +200,28 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     Serial.printf("[app] disconnected, reason %d\n", reason);
     g_ride.appConnected = server->getConnectedCount() > 0;
     if (!g_ride.appConnected) {
-      leaveErgMode();
       s_statusSubscription = 0;
+      portENTER_CRITICAL(&s_ergLock);
+      const bool hold = g_ride.ergMode && g_ride.targetPower > 0;
+      if (hold) {
+        s_ergHold = true;
+        s_ergHoldSinceMs = millis();
+        s_ergPaused = false;
+      } else {
+        leaveErgMode();
+      }
+      portEXIT_CRITICAL(&s_ergLock);
+      if (hold) {
+        Serial.printf("[app] holding ERG at %u W for %lu s in case the app comes back\n",
+                      (unsigned)g_ride.targetPower, (unsigned long)(kErgReconnectHoldMs / 1000));
+      }
     }
+  }
+
+  void onConnParamsUpdate(NimBLEConnInfo& info) override {
+    Serial.printf("[app] link now interval %.1f ms latency %u timeout %u ms\n",
+                  info.getConnInterval() * 1.25f, (unsigned)info.getConnLatency(),
+                  (unsigned)info.getConnTimeout() * 10);
     // advertiseOnDisconnect handles the restart; ensureAdvertising is the
     // backstop if it ever does not.
   }
@@ -209,13 +249,17 @@ class ControlPointCallbacks : public NimBLECharacteristicCallbacks {
         break;
 
       case kOpReset:
+        portENTER_CRITICAL(&s_ergLock);
         leaveErgMode();
+        portEXIT_CRITICAL(&s_ergLock);
         queueResponse(opcode, kResultSuccess);
         queueStatus(kStatusReset, nullptr, 0);
         break;
 
       case kOpStopOrPause: {
+        portENTER_CRITICAL(&s_ergLock);
         leaveErgMode();
+        portEXIT_CRITICAL(&s_ergLock);
         queueResponse(opcode, kResultSuccess);
         const uint8_t stopOrPause = len >= 2 ? d[1] : 0x01;
         queueStatus(kStatusStopped, &stopOrPause, 1);
@@ -225,9 +269,14 @@ class ControlPointCallbacks : public NimBLECharacteristicCallbacks {
       case kOpSetTargetPower:
         if (len >= 3) {
           const int16_t watts = (int16_t)(d[1] | (d[2] << 8));
+          portENTER_CRITICAL(&s_ergLock);
+          const bool wasHeld = s_ergHold;
           g_ride.targetPower = (uint16_t)max<int16_t>(0, watts);
           g_ride.ergMode = true;
           s_ergPaused = false;
+          s_ergHold = false;
+          portEXIT_CRITICAL(&s_ergLock);
+          if (wasHeld) Serial.println("[app] target after reconnect - ERG carries on");
           queueResponse(opcode, kResultSuccess);
           queueStatus(kStatusTargetPower, d + 1, 2);
         } else {
@@ -254,7 +303,12 @@ class ControlPointCallbacks : public NimBLECharacteristicCallbacks {
           const bool repeat = s_haveLastSimParams && memcmp(s_lastSimParams, d + 1, 6) == 0;
           memcpy(s_lastSimParams, d + 1, 6);
           s_haveLastSimParams = true;
-          if (g_ride.ergMode) {
+          portENTER_CRITICAL(&s_ergLock);
+          const bool holding = s_ergHold;
+          portEXIT_CRITICAL(&s_ergLock);
+          if (holding) {
+            // The reconnecting app's start-up write, not the rider leaving ERG.
+          } else if (g_ride.ergMode) {
             g_ride.ergMode = false;
             s_ergPaused = g_ride.targetPower > 0;
             s_ergPausedAtMs = millis();
@@ -554,6 +608,17 @@ void flushControlPointResponse() {
     portEXIT_CRITICAL(&s_respLock);
     if (empty) return;
     s_ftmsStatus->notify(msg.data, msg.len);
+  }
+}
+
+void service() {
+  portENTER_CRITICAL(&s_ergLock);
+  const bool expired = s_ergHold && elapsedSince(s_ergHoldSinceMs) >= kErgReconnectHoldMs;
+  if (expired) leaveErgMode();
+  portEXIT_CRITICAL(&s_ergLock);
+  if (expired) {
+    Serial.println(g_ride.appConnected ? "[app] no target since reconnecting - leaving ERG"
+                                       : "[app] app did not come back - leaving ERG");
   }
 }
 

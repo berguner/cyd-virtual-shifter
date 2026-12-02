@@ -112,6 +112,15 @@ one at least 3 s later resumes it at the kept target. Zwift re-sends its
 target every 20 s and streams grade with every change, so this never
 triggers there.
 
+An ERG workout also survives the app's link dropping. MyWhoosh's connection
+to the bridge times out now and then mid-workout and is back within a second
+or two, but it opens the new connection with a start-up sim-parameters write
+and only re-sends its target 4-10 s later. So on a drop ERG holds at the kept
+target for up to 20 s (`kErgReconnectHoldMs`), sim-parameters writes in that
+window are ignored, and the next target confirms it; with no target by then,
+ERG ends. On every connection the bridge also asks the app for a 4 s
+supervision timeout, to make the drops rarer.
+
 ## One-time setup
 
 ### 1. E-TUBE

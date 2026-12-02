@@ -102,6 +102,16 @@ static constexpr uint32_t kCadenceTimeoutMs = 4000;
 static constexpr float kErgMinEntryKph = 8.0f;
 static constexpr uint32_t kErgStopGraceMs = 4000;
 
+// An ERG workout is held this long through the app's link dropping, and after
+// it reconnects, waiting for it to re-send a target. MyWhoosh took up to 10 s.
+static constexpr uint32_t kErgReconnectHoldMs = 20000;
+
+// Link parameters asked of the app, in BLE units: 30-50 ms interval (1.25 ms
+// units) and a 4 s supervision timeout (10 ms units).
+static constexpr uint16_t kAppConnIntervalMin = 24;
+static constexpr uint16_t kAppConnIntervalMax = 40;
+static constexpr uint16_t kAppSupervisionTimeout = 400;
+
 // ---------------------------------------------------------------------------
 // Downstream: what the training app sees.
 // ---------------------------------------------------------------------------

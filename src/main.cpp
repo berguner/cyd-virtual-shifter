@@ -474,6 +474,7 @@ void loop() {
   handleTouch();
 
   AppLink::flushControlPointResponse();
+  AppLink::service();
 
   // Polled fast on purpose: this is the one piece of shift latency we own.
   // The call is nearly free when nothing moved - it only writes to the trainer
