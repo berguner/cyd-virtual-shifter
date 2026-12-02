@@ -67,14 +67,14 @@ constexpr int16_t kDebugButtonX = kRightX + kRightW - kDebugButtonW;
 constexpr int16_t kDebugButtonY = 27;
 constexpr int16_t kDebugButtonH = 18;
 
-// Power graph along the bottom: one column per second of history, height in
-// proportion to power, colour by zone.
+// Power graph along the bottom: one column per 1-5 s of history (the profile's
+// zoom), height in proportion to power, colour by zone.
 constexpr int16_t kGraphX = 2;
 constexpr int16_t kGraphY = 196;
-constexpr int16_t kGraphW = 316;
+constexpr int16_t kGraphW = kPowerGraphColumns;
 constexpr int16_t kGraphH = 42;
-constexpr float kGraphTopFtp = 1.5f;  // the top edge, as a fraction of FTP
-static_assert(kGraphW == kPowerHistoryLen, "one history entry per graph column");
+constexpr float kGraphTopFtp = 2.0f;  // the top edge, as a fraction of FTP: FTP sits mid-height
+static_assert(kGraphW * kPowerGraphMaxZoom <= kPowerHistoryLen, "history covers the widest zoom");
 
 // Debug screen: a title row holding the way back, then fixed lines of Font 2.
 constexpr int16_t kBackButtonX = 248;
@@ -88,8 +88,8 @@ constexpr int16_t kDebugRightPad = 200;
 constexpr uint32_t kDebugRefreshMs = 250;
 
 // Profile screen: one row per field - label, value, unit, then -/+.
-constexpr int16_t kProfileTop = 28;
-constexpr int16_t kProfileRowPitch = 37;
+constexpr int16_t kProfileTop = 26;
+constexpr int16_t kProfileRowPitch = 35;
 constexpr int16_t kStepButtonW = 52;
 constexpr int16_t kStepButtonH = 32;
 constexpr int16_t kMinusX = 196;
@@ -258,7 +258,7 @@ constexpr uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) {
 
 // Zwift's six zones and colours, by fraction of FTP.
 uint16_t zoneColour(float fractionOfFtp) {
-  if (fractionOfFtp < 0.60f) return rgb565(0x80, 0x80, 0x80);  // Z1 recovery
+  if (fractionOfFtp < 0.60f) return rgb565(0x50, 0x50, 0x50);  // Z1 recovery, dimmed to recede
   if (fractionOfFtp < 0.76f) return rgb565(0x33, 0x8C, 0xFF);  // Z2 endurance
   if (fractionOfFtp < 0.90f) return rgb565(0x59, 0xBF, 0x59);  // Z3 tempo
   if (fractionOfFtp < 1.05f) return rgb565(0xFF, 0xCC, 0x3F);  // Z4 threshold
@@ -266,20 +266,35 @@ uint16_t zoneColour(float fractionOfFtp) {
   return rgb565(0xFF, 0x33, 0x0C);                             // Z6 anaerobic
 }
 
-// Newest second on the right, scrolling left. A dotted line marks FTP, drawn
-// only where no bar covers it.
+// Newest second on the right, scrolling left. Zoomed out, each column is the
+// average of its seconds; columns hold fixed spans of the ride rather than of
+// the last few seconds, so the graph steps along a column at a time instead of
+// shimmering. A dotted line marks FTP, drawn only where no bar covers it.
 void drawPowerGraph() {
   if (!s_graphReady) return;
   s_graph.fillSprite(kBg);
   const float ftp = max(g_cfg.ftpW, 1.0f);
   const float fullScale = ftp * kGraphTopFtp;
-  for (int age = 0; age < kGraphW; age++) {
-    const uint16_t watts = powerHistory(age);
-    if (watts == 0) continue;
-    int16_t height = (int16_t)lroundf((float)watts / fullScale * (float)kGraphH);
+  const int zoom = constrain((int)lroundf(g_cfg.graphZoom), 1, kPowerGraphMaxZoom);
+  const uint32_t recorded = min<uint32_t>(powerHistorySeq(), kPowerHistoryLen);
+  // Seconds already in the newest, still-filling column.
+  const int newestFill = (int)((powerHistorySeq() + zoom - 1) % zoom) + 1;
+  for (int column = 0; column < kGraphW; column++) {
+    const int firstAge = column == 0 ? 0 : newestFill + (column - 1) * zoom;
+    const int span = column == 0 ? newestFill : zoom;
+    uint32_t sum = 0;
+    int count = 0;
+    for (int age = firstAge; age < firstAge + span && (uint32_t)age < recorded; age++) {
+      sum += powerHistory(age);
+      count++;
+    }
+    if (count == 0) break;
+    const float watts = (float)sum / (float)count;
+    if (watts < 0.5f) continue;
+    int16_t height = (int16_t)lroundf(watts / fullScale * (float)kGraphH);
     height = constrain(height, (int16_t)1, kGraphH);
-    const int16_t x = kGraphW - 1 - age;
-    s_graph.drawFastVLine(x, kGraphH - height, height, zoneColour((float)watts / ftp));
+    const int16_t x = kGraphW - 1 - column;
+    s_graph.drawFastVLine(x, kGraphH - height, height, zoneColour(watts / ftp));
   }
   const int16_t ftpY = kGraphH - (int16_t)lroundf((float)kGraphH / kGraphTopFtp);
   for (int16_t x = 0; x < kGraphW; x += 3) {
@@ -743,6 +758,7 @@ const ProfileRow kProfileRows[kProfileFieldCount] = {
     {"FTP", "W", 0},
     {"Wheel circ.", "mm", 0},
     {"Rider height", "cm", 0},
+    {"Graph zoom", "s/px", 0},
 };
 
 Profile s_profileDraft;
@@ -765,6 +781,8 @@ void drawProfileChrome() {
   tft.setTextColor(kLabel, kBg);
   tft.setTextPadding(0);
   tft.drawString("PROFILE", 4, 3, 2);
+  tft.setTextColor(kDim, kBg);
+  tft.drawString("Saved on exit. Hold = fast", 70, 3, 2);
 
   tft.fillRoundRect(kBackButtonX, kBackButtonY, kBackButtonW, kBackButtonH, 4, kDim);
   tft.setTextColor(TFT_WHITE, kDim);
@@ -780,11 +798,6 @@ void drawProfileChrome() {
     drawStepButton(kMinusX, y, "-");
     drawStepButton(kPlusX, y, "+");
   }
-
-  tft.setTextDatum(TL_DATUM);
-  tft.setTextColor(kDim, kBg);
-  tft.drawString("Saved on the way back. Hold to go faster.", 8,
-                 profileRowY(kProfileFieldCount) + 2, 2);
 
   s_profileShownValid = false;
 }

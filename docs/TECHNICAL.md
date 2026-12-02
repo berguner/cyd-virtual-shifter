@@ -221,15 +221,19 @@ the 6553.5 mm the Wahoo command can carry; with a wheel circumference above
 The two side buttons, `-` easier and `+` harder, are a manual backup for the
 Di2 input; hold for auto-repeat.
 
-**Power graph.** Along the bottom, one column per second for the last five
-minutes, newest on the right. Each column is the 3 s average power at that
-second, its height in proportion to power - the top edge is 150 % of FTP - and
-its colour Zwift's zone: grey below 60 % of FTP, then blue, green from 76 %,
-yellow from 90 %, orange from 105 % and red from 119 %. A dotted line marks
-FTP. It keeps recording while another screen is open.
+**Power graph.** Along the bottom, 316 columns, newest on the right. At the
+default zoom each column is one second - the 3 s average power at that second -
+for the last five minutes; the profile's graph zoom widens a column to up to
+5 s, averaged, for up to 26 minutes. Columns cover fixed spans of the ride, so
+zoomed out the graph steps left a column at a time. A column's height is in
+proportion to power - the top edge is 200 % of FTP, so the dotted FTP line is
+halfway up - and its colour Zwift's zone: dark grey below 60 % of FTP, then
+blue, green from 76 %, yellow from 90 %, orange from 105 % and red from 119 %.
+It keeps recording while another screen is open.
 
 **Profile.** The head-and-shoulders button in the top-right corner opens rider
-weight, bike weight, FTP, wheel circumference and rider height, each with
+weight, bike weight, FTP, wheel circumference, rider height and the power
+graph's zoom (seconds per column), each with
 `-`/`+` (hold to repeat; after a couple of seconds a hold moves ten steps at a
 time).
 Nothing changes until `< RIDE`: the values are then stored on the device and

@@ -51,6 +51,7 @@ constexpr ProfileSpec kProfileSpecs[kProfileFieldCount] = {
     {1.0f, 50.0f, 600.0f},     // FTP, W
     {1.0f, 1500.0f, 2500.0f},  // wheel circumference, mm
     {1.0f, 120.0f, 220.0f},    // rider height, cm
+    {1.0f, 1.0f, (float)kPowerGraphMaxZoom},  // power graph zoom, s per pixel
 };
 
 float& profileSetting(Settings& settings, ProfileField field) {
@@ -59,6 +60,7 @@ float& profileSetting(Settings& settings, ProfileField field) {
     case ProfileField::BikeKg: return settings.bikeKg;
     case ProfileField::FtpW: return settings.ftpW;
     case ProfileField::WheelMm: return settings.wheelMm;
+    case ProfileField::GraphZoom: return settings.graphZoom;
     default: return settings.riderCm;
   }
 }
@@ -105,6 +107,7 @@ void Settings::load() {
   wheelMm     = loadFloat(prefs, "wheelMm", kDefaultWheelMm);
   riderCm     = loadFloat(prefs, "riderCm", kDefaultRiderCm);
   ftpW        = loadFloat(prefs, "ftpW", kDefaultFtpW);
+  graphZoom   = loadFloat(prefs, "graphZoom", kDefaultGraphZoom);
   upChannel   = prefs.getInt("upCh", kDefaultUpChannel);
   downChannel = prefs.getInt("downCh", kDefaultDownChannel);
   gear        = prefs.getInt("gear", 0);
@@ -138,6 +141,7 @@ void Settings::save() {
   prefs.putFloat("wheelMm", wheelMm);
   prefs.putFloat("riderCm", riderCm);
   prefs.putFloat("ftpW", ftpW);
+  prefs.putFloat("graphZoom", graphZoom);
   prefs.putInt("upCh", upChannel);
   prefs.putInt("downCh", downChannel);
   prefs.putInt("gear", gear);

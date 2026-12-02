@@ -173,6 +173,7 @@ static constexpr float kDefaultRiderKg = 89.0f;
 static constexpr float kDefaultBikeKg  = 8.0f;
 static constexpr float kDefaultRiderCm = 181.0f;
 static constexpr float kDefaultFtpW = 220.0f;
+static constexpr float kDefaultGraphZoom = 1.0f;  // power graph, seconds per pixel
 
 // Fallbacks until the app sends its own simulation parameters.
 static constexpr float kDefaultCrr = 0.00415f;

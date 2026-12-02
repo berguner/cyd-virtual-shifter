@@ -413,8 +413,9 @@ void handleTouch() {
       if (applyProfile(Ui::profileDraft())) {
         s_settingsDirty = true;
         s_profileChanged = true;
-        Serial.printf("[profile] rider %.1f kg, bike %.1f kg, wheel %.0f mm, height %.0f cm\n",
-                      g_cfg.riderKg, g_cfg.bikeKg, g_cfg.wheelMm, g_cfg.riderCm);
+        Serial.printf("[profile] rider %.1f kg, bike %.1f kg, wheel %.0f mm, height %.0f cm, "
+                      "graph %.0f s/px\n",
+                      g_cfg.riderKg, g_cfg.bikeKg, g_cfg.wheelMm, g_cfg.riderCm, g_cfg.graphZoom);
       }
       Ui::setScreen(Ui::Screen::Ride);
       break;

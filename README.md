@@ -81,15 +81,16 @@ hills in every gear.
 | **CAD: SENSOR / TRAINER** | Where cadence comes from. Tap to switch. It turns amber (`NO SENSOR`) if the chosen sensor went quiet and the trainer's cadence is being used instead. The number underneath is your cadence in rpm. |
 | **GRADE** or **ERG** | In sim, the gradient the trainer is riding. In an ERG workout, the target wattage. |
 | `−` / `+` | Easier / harder. The same as the Di2 buttons. |
-| Power graph | One column per second for the last five minutes, newest on the right. Each is the 3-second average power, as tall as it is strong (the top edge is 150 % of FTP), in Zwift's zone colours: grey below 60 % of FTP, then blue, green from 76 %, yellow from 90 %, orange from 105 % and red from 119 %. The dotted line is FTP. |
+| Power graph | One column per second for the last five minutes, newest on the right; zoom out on the profile screen to up to 5 seconds per column (about 26 minutes). Each is the 3-second average power, as tall as it is strong (the top edge is 200 % of FTP, so the dotted FTP line sits halfway up), in Zwift's zone colours: dark grey below 60 % of FTP, then blue, green from 76 %, yellow from 90 %, orange from 105 % and red from 119 %. |
 
 The other screens:
 
 - **Device picker.** It lists what's advertising nearby, each tagged with its
   likely role. Tap a row to connect it, and hold a row to forget it. Chosen
   devices reconnect by themselves on every boot.
-- **Profile.** Each value has `−`/`+`; hold for faster steps. Changes are saved
-  and sent to the trainer when you go back to the ride screen.
+- **Profile.** Rider and bike values, plus the power graph's zoom (1–5 seconds
+  per column). Each has `−`/`+`; hold for faster steps. Changes are saved and
+  sent to the trainer when you go back to the ride screen.
 - **Debug.** It shows every field of the trainer's power packets, every command
   the app sends, the last value sent with each trainer command and whether the
   trainer accepted it, and what goes back to the app.

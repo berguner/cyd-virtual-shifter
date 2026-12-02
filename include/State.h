@@ -59,6 +59,7 @@ struct Settings {
   float wheelMm     = kDefaultWheelMm;
   float riderCm     = kDefaultRiderCm;
   float ftpW        = kDefaultFtpW;
+  float graphZoom   = kDefaultGraphZoom;
   int   upChannel   = kDefaultUpChannel;
   int   downChannel = kDefaultDownChannel;
   int   gear        = 1;
@@ -102,8 +103,8 @@ void toggleGearCount();
 // Rider profile, edited on the profile screen
 // ---------------------------------------------------------------------------
 
-enum class ProfileField : uint8_t { RiderKg, BikeKg, FtpW, WheelMm, RiderCm };
-constexpr int kProfileFieldCount = 5;
+enum class ProfileField : uint8_t { RiderKg, BikeKg, FtpW, WheelMm, RiderCm, GraphZoom };
+constexpr int kProfileFieldCount = 6;
 
 struct Profile {
   float value[kProfileFieldCount];
@@ -122,7 +123,10 @@ bool applyProfile(const Profile& profile);
 // ---------------------------------------------------------------------------
 
 // One entry per second, each the 3 s moving average of power at that moment.
-constexpr int kPowerHistoryLen = 316;
+// Enough for the graph's 316 columns at its widest zoom. 3 KB.
+constexpr int kPowerGraphColumns = 316;
+constexpr int kPowerGraphMaxZoom = 5;  // seconds per column
+constexpr int kPowerHistoryLen = kPowerGraphColumns * kPowerGraphMaxZoom;
 
 // Call from the loop; it keeps its own time.
 void samplePowerHistory();
